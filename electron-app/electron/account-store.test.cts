@@ -157,6 +157,34 @@ test("adds the usage timestamp column when opening an older account database", (
   }
 });
 
+test("rejects a zero period without overwriting the stored account or its preview", () => {
+  const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-period-"));
+  const store = createTestStore(directoryPath, undefined, createTestEncryption(), {
+    platform: "linux",
+  });
+  try {
+    const saved = store.saveAccount({
+      id: "period-test",
+      issuer: "Example",
+      secret: "JBSWY3DPEHPK3PXP",
+      period: 45,
+    });
+    assert.equal(saved.success, true);
+    const original = store.getPreviewAccounts()[0];
+    const rejected = store.saveAccount({ ...original, issuer: "Changed", period: 0 });
+    assert.equal(rejected.success, false);
+    assert.match(rejected.message, /period/i);
+    assert.deepEqual(store.getAccount(original.id), original);
+    assert.deepEqual(store.getPreviewAccounts(), [original]);
+
+    assert.equal(store.saveAccount({ ...original, period: 60 }).success, true);
+    assert.equal(store.getAccount(original.id).period, 60);
+  } finally {
+    store.close();
+    fs.rmSync(directoryPath, { recursive: true, force: true });
+  }
+});
+
 test("preview accounts reflect saves and deletions", () => {
   const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-account-store-"));
 

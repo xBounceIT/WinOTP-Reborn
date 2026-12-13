@@ -64,6 +64,7 @@ import type {
   AutoStartResult,
   AccountImportResult,
   AccountBatchSaveResult,
+  AccountSaveInput,
   BrowserQrState,
   BackupConfigurationResult,
   BackupImportResult,
@@ -1414,11 +1415,11 @@ function useAppView() {
     }
   }
 
-  async function saveAccount(account: OtpAccount) {
+  async function saveAccount(account: AccountSaveInput, onError = showToast) {
     try {
       const result = await window.winotp?.accounts.save(account);
       if (!result?.success || !result.account) {
-        showToast(result?.message ?? "Unable to save the account.");
+        onError(result?.message ?? "Unable to save the account.");
         return;
       }
 
@@ -1437,7 +1438,7 @@ function useAppView() {
           : operationLabel,
       );
     } catch {
-      showToast("Unable to save the account.");
+      onError("Unable to save the account.");
     }
   }
 

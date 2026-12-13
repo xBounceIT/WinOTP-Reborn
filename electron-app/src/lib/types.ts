@@ -154,6 +154,8 @@ export interface AccountLoadResult {
   databasePath?: string;
 }
 
+export type AccountSaveInput = Omit<OtpAccount, "period"> & { period: number | string };
+
 export interface AccountSaveResult {
   success: boolean;
   alreadyExists?: boolean;

@@ -749,7 +749,7 @@ class AccountStore {
 
   saveAccount(source) {
     this.ensureOpen();
-    const normalized = normalizeAccount(source, source?.id);
+    const [normalized] = normalizeAccounts([{ source, fallbackId: source?.id }]);
     if (!normalized.ok) {
       return { success: false, message: normalized.error };
     }

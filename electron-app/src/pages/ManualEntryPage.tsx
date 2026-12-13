@@ -11,12 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { OtpAccount, OtpAlgorithm, Route } from "@/lib/types";
+import type { AccountSaveInput, OtpAccount, OtpAlgorithm, Route } from "@/lib/types";
 
 interface ManualEntryPageProps {
   account?: OtpAccount;
   onNavigate: (route: Route) => void;
-  onSave: (account: OtpAccount) => Promise<void>;
+  onSave: (account: AccountSaveInput, onError: (message: string) => void) => Promise<void>;
 }
 
 interface FormState {
@@ -46,6 +46,7 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
   const savingRef = useRef(false);
 
   function updateForm<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setError("");
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -56,7 +57,6 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
     }
 
     const secret = form.secret.replace(/\s/g, "").toUpperCase();
-    const period = Number(form.period);
 
     if (!form.issuer.trim() && !form.accountName.trim()) {
       setError("Enter an issuer or account name.");
@@ -66,18 +66,19 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
     savingRef.current = true;
     setSaving(true);
     try {
-      await onSave({
+      const input: AccountSaveInput = {
         id: account?.id ?? crypto.randomUUID(),
         issuer: form.issuer.trim(),
         accountName: form.accountName.trim(),
         secret,
         algorithm: form.algorithm,
         digits: form.digits === "8" ? 8 : 6,
-        period,
+        period: form.period,
         createdAt: account?.createdAt ?? new Date().toISOString(),
         usageCount: account?.usageCount ?? 0,
         lastUsedAt: account?.lastUsedAt,
-      });
+      };
+      await onSave(input, setError);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -100,7 +101,7 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
         </Button>
         <h1 className="page-title">{account ? "Edit Account" : "Manual Entry"}</h1>
 
-        <form className="form-stack" onSubmit={submitForm}>
+        <form className="form-stack" onSubmit={submitForm} noValidate>
           <div className="form-field">
             <Label className="form-field__label" htmlFor="issuer">
               Issuer
@@ -189,7 +190,11 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             />
           </div>
 
-          {error && <div className="inline-error">{error}</div>}
+          {error && (
+            <div className="inline-error -my-2" role="alert">
+              {error}
+            </div>
+          )}
 
           <div className="form-actions">
             <Button type="submit" disabled={saving}>

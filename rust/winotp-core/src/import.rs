@@ -2,6 +2,7 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::num::NonZeroU32;
 use url::Url;
 use uuid::Uuid;
 
@@ -63,6 +64,9 @@ fn parse_query(query: Option<&str>) -> Option<Vec<(String, String)>> {
         .filter(|pair| !pair.is_empty())
     {
         let Some((key, value)) = pair.split_once('=') else {
+            if decode_component(pair).is_some_and(|key| key.eq_ignore_ascii_case("period")) {
+                return None;
+            }
             continue;
         };
         values.push((decode_component(key)?, decode_component(value)?));
@@ -125,10 +129,10 @@ pub fn parse_otp_uri(uri: &str) -> Option<OtpAccount> {
         .filter(|digits| *digits == 8)
         .map(|_| 8)
         .unwrap_or(6);
-    let period = parse_positive_i64(query_value(&query, "period"))
-        .filter(|period| *period <= u32::MAX as i64)
-        .map(|period| period as u32)
-        .unwrap_or(30);
+    let period = match query_value(&query, "period") {
+        Some(value) => value.trim().parse::<NonZeroU32>().ok()?.get(),
+        None => 30,
+    };
     let algorithm = match query_value(&query, "algorithm")
         .unwrap_or_default()
         .trim()
@@ -373,6 +377,22 @@ mod tests {
     }
 
     #[test]
+    fn imports_default_and_valid_periods_but_skips_invalid_ones() {
+        let uri = "otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP";
+        let text = format!("{uri}\n{uri}&period=45\n{uri}&period=0");
+        let result = parse_winauth_text(Some(&text)).unwrap();
+        assert_eq!(result.skipped_count, 1);
+        assert_eq!(result.accounts.len(), 2);
+        assert_eq!(result.accounts[0].period, 30);
+        assert_eq!(result.accounts[1].period, 45);
+
+        assert!(parse_otp_uri(&format!("{uri}&period")).is_none());
+        for period in ["", "-1", "1.5", "abc", "4294967296"] {
+            assert!(parse_otp_uri(&format!("{uri}&period={period}")).is_none());
+        }
+    }
+
+    #[test]
     fn maps_winauth_issuer_only_lines() {
         let account = parse_winauth_line(Some(
             "otpauth://totp/Service?secret=JBSWY3DPEHPK3PXP&icon=WinAuth",
@@ -391,6 +411,7 @@ mod tests {
         assert_eq!(result.accounts.len(), 1);
         assert_eq!(result.skipped_count, 2);
         assert_eq!(result.accounts[0].secret, "JBSWY3DPEHPK3PXP");
+        assert_eq!(result.accounts[0].period, 30);
     }
 
     #[test]
