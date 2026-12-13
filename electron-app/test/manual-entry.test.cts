@@ -37,7 +37,12 @@ test(
           remotePinEnabled: false, remotePasswordEnabled: false,
           presentation: { shouldShowLockScreen: false },
         }),
-        isValidOtpSecret: async (key) => { window.checks++; return key === validKey; },
+        isValidOtpSecret: async (key) => {
+          if (++window.checks === 1) {
+            return new Promise(resolve => { window.finishCheck = () => resolve(key === validKey); });
+          }
+          return key === validKey;
+        },
       },
       totp: { previews: async (ids) => ids.map(() => ({
         code: "123456", nextCode: "654321", remainingSeconds: 30,
@@ -50,7 +55,11 @@ test(
     await import("@/main");
   `,
       async (waitFor) => {
-        const state = window as unknown as { saves: number; checks: number };
+        const state = window as unknown as {
+          saves: number;
+          checks: number;
+          finishCheck: () => void;
+        };
         const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
         const manual = () =>
           Array.from(document.querySelectorAll("button")).find((item) =>
@@ -93,11 +102,17 @@ test(
           throw new Error("Only the key should be marked invalid, without a transient toast");
         }
         fill("period", "45");
-        fill("secret", "STILL-INVALID");
-        await waitFor(() => state.checks === 1, "Edited key was not rechecked");
-        if (error() !== "Invalid Base32 key.") throw new Error("Invalid edit cleared the error");
         fill("secret", "JBSWY3DPEHPK3PXP");
-        await waitFor(() => !error(), "Correcting the key left a validation error");
+        await waitFor(() => state.finishCheck, "Edited key was not rechecked");
+        fill("secret", "STILL-INVALID");
+        await waitFor(() => state.checks === 2, "Second edit was not rechecked");
+        if (error() !== "Invalid Base32 key.") throw new Error("Invalid edit cleared the error");
+        state.finishCheck();
+        fill("secret", "\uFEFFjbsw y3dp ehpk 3pxp");
+        await waitFor(
+          () => state.checks === 3 && !error(),
+          "Only the latest key check should clear the error",
+        );
         if (state.saves !== 1) throw new Error("Checking the key saved an account");
         submit().click();
         await waitFor(() => button('[aria-label="Edit Demo"]'), "Corrected entry was not saved");

@@ -32,6 +32,10 @@ interface FormState {
   period: string;
 }
 
+function secretForSave(value: string) {
+  return value.replace(/\s/g, "").toUpperCase();
+}
+
 function getFormState(account?: OtpAccount): FormState {
   return {
     issuer: account?.issuer ?? "",
@@ -55,7 +59,8 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
     // Only recheck edits to a rejected key. Ignore late replies after another edit or retry.
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      const valid = await window.winotp?.core.isValidOtpSecret(form.secret).catch(() => false);
+      const secret = secretForSave(form.secret);
+      const valid = await window.winotp?.core.isValidOtpSecret(secret).catch(() => false);
       if (!cancelled && valid) setError(undefined);
     }, 250);
     return () => {
@@ -80,7 +85,7 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
       return;
     }
 
-    const secret = form.secret.replace(/\s/g, "").toUpperCase();
+    const secret = secretForSave(form.secret);
     const period = Number(form.period);
 
     if (!form.issuer.trim() && !form.accountName.trim()) {
