@@ -130,6 +130,7 @@ declare global {
       onScreenCaptureReady: (listener: (capture: ScreenCapturePayload) => void) => () => void;
       completeScreenCapture: (result: ScreenCaptureResult) => void;
       core: {
+        isValidOtpSecret: (secret: string) => Promise<boolean>;
         parseOtpUri: (uri: string) => Promise<OtpAccount | undefined>;
         parseLegacyJson: (content: string) => Promise<ParsedAccountImport>;
         parseWinAuthText: (content: string) => Promise<ParsedAccountImport>;

@@ -156,6 +156,7 @@ export interface AccountLoadResult {
 
 export interface AccountSaveResult {
   success: boolean;
+  invalidField?: "secret";
   alreadyExists?: boolean;
   account?: OtpAccount;
   message?: string;

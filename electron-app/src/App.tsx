@@ -1414,11 +1414,12 @@ function useAppView() {
     }
   }
 
-  async function saveAccount(account: OtpAccount) {
+  async function saveAccount(account: OtpAccount, onInvalidSecret = showToast) {
     try {
       const result = await window.winotp?.accounts.save(account);
       if (!result?.success || !result.account) {
-        showToast(result?.message ?? "Unable to save the account.");
+        const reportError = result?.invalidField === "secret" ? onInvalidSecret : showToast;
+        reportError(result?.message ?? "Unable to save the account.");
         return;
       }
 
