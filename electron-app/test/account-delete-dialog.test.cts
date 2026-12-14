@@ -9,16 +9,17 @@ test(
       `
     import { defaultSettings } from "@/lib/types";
 
-    const accounts = ["Personal", "Work"].map((issuer) => ({
-      id: issuer.toLowerCase(), issuer, accountName: "user@example.com",
+    const accounts = ["personal", "work"].map((id) => ({
+      id, issuer: "Example", accountName: id + "@example.test",
       secret: "", algorithm: "SHA1", digits: 6, period: 30,
       createdAt: "2026-08-05T00:00:00.000Z", usageCount: 0,
     }));
+    accounts.push({ ...accounts[0], id: "long", accountName: "a".repeat(1350) });
     const status = { pinSet: true, passwordSet: false, remotePinSet: false, remotePasswordSet: false };
     window.deletedAccounts = [];
     window.winotp = {
       settings: { get: async () => ({
-        success: true, settings: { ...defaultSettings, autoLock: "0", pinProtection: true, webBridgeNoticeDismissed: true },
+        success: true, settings: { ...defaultSettings, accountSortOption: "CustomOrder", autoLock: "0", pinProtection: true, webBridgeNoticeDismissed: true },
         persistable: false,
       }) },
       security: {
@@ -64,7 +65,9 @@ test(
         };
         const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
         const workDelete = () =>
-          document.querySelector<HTMLButtonElement>('button[aria-label="Delete Work"]');
+          document.querySelector<HTMLButtonElement>(
+            'button[aria-label="Delete Example (work@example.test)"]',
+          );
         const button = (root: ParentNode, label: string) =>
           Array.from(root.querySelectorAll("button")).find(
             (item) => item.textContent?.trim() === label,
@@ -84,14 +87,24 @@ test(
           );
           input.dispatchEvent(new Event("input", { bubbles: true }));
           unlockButton.click();
-          await waitFor(workDelete, "Account list did not become available after unlocking");
+          await waitFor(
+            () => document.querySelector(".account-card"),
+            "Account list did not become available after unlocking",
+          );
         }
 
         async function openConfirmation() {
           workDelete().click();
           await waitFor(dialog, "Deletion did not open an in-app confirmation");
           const title = document.getElementById(dialog().getAttribute("aria-labelledby") ?? "");
-          if (!title?.textContent?.trim() || !dialog().textContent?.includes("Work")) {
+          const description = document.getElementById(
+            dialog().getAttribute("aria-describedby") ?? "",
+          );
+          if (
+            !title?.textContent?.trim() ||
+            description?.tabIndex >= 0 ||
+            !description?.textContent?.includes("Example (work@example.test)")
+          ) {
             throw new Error(
               "Deletion confirmation needs an accessible title and must identify the account",
             );
@@ -101,6 +114,42 @@ test(
         }
 
         await unlock();
+        for (const name of ["personal", "work"]) {
+          const label = `Example (${name}@example.test)`;
+          for (const action of [
+            `Copy ${label} code`,
+            `Edit ${label}`,
+            `Delete ${label}`,
+            `Drag ${label} to reorder`,
+            `Move ${label} up`,
+            `Move ${label} down`,
+          ]) {
+            if (document.querySelectorAll(`button[aria-label="${action}"]`).length !== 1)
+              throw new Error(`Expected one action named ${action}`);
+          }
+        }
+        const longDelete = document.querySelector<HTMLButtonElement>(
+          'button[aria-label^="Delete Example (aaaa"]',
+        );
+        longDelete.click();
+        await waitFor(
+          () => dialog() && document.activeElement === button(dialog(), "Cancel"),
+          "Cancel did not receive initial focus",
+        );
+        if (
+          dialog().querySelector("p")?.tabIndex !== 0 ||
+          dialog().offsetHeight > innerHeight ||
+          dialog().scrollHeight > dialog().clientHeight ||
+          dialog().scrollWidth > dialog().clientWidth
+        ) {
+          throw new Error("A long name must scroll by keyboard without hiding the controls");
+        }
+        button(dialog(), "Cancel").click();
+        await waitFor(
+          () => !dialog() && document.activeElement === longDelete,
+          "Lost focus on cancel",
+        );
+
         await openConfirmation();
         button(dialog(), "Cancel").click();
         await waitFor(
@@ -117,9 +166,14 @@ test(
         await openConfirmation();
         button(dialog(), "Delete").click();
         await waitFor(() => !workDelete(), "The confirmed account remained in the account list");
+        await waitFor(
+          () =>
+            document.activeElement === document.querySelector('button[aria-label="Add account"]'),
+          "Confirmation lost focus when the deleted account disappeared",
+        );
         if (
           testWindow.deletedAccounts.join(",") !== "work" ||
-          !document.querySelector('button[aria-label="Delete Personal"]')
+          !document.querySelector('button[aria-label="Delete Example (personal@example.test)"]')
         ) {
           throw new Error("Confirmation must delete only the selected account");
         }

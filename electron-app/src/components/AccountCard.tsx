@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { getAccountLabel } from "@/lib/account-label";
 import { isTotpPreviewAvailable } from "@/lib/totp-preview";
 import type { OtpAccount } from "@/lib/types";
 
@@ -145,7 +146,8 @@ export function AccountCard({
 }: AccountCardProps) {
   const { showNextCode, reorderable, canMoveUp, canMoveDown, isDragging, isDropTarget } = view;
   const [copied, setCopied] = useState(false);
-  const accountLabel = account.issuer || account.accountName;
+  const accountLabel = getAccountLabel(account);
+  const title = account.issuer || account.accountName;
   const isCodeAvailable = isTotpPreviewAvailable(code, account.digits);
   const cardClassName = [
     "account-card",
@@ -224,8 +226,8 @@ export function AccountCard({
             </div>
           )}
           <div className="account-card__identity">
-            <div className="account-card__issuer" title={accountLabel}>
-              {accountLabel}
+            <div className="account-card__issuer" title={title}>
+              {title}
             </div>
             {account.issuer && (
               <div className="account-card__account" title={account.accountName}>

@@ -7,7 +7,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type Ref } from "react";
 
 import { AccountCard } from "@/components/AccountCard";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { projectOrderWithCore, sortAccountsWithCore, sortOptions } from "@/lib/a
 import type { OtpAccount, Route, SortOption } from "@/lib/types";
 
 interface HomePageProps {
+  addAccountButtonRef: Ref<HTMLButtonElement>;
   accounts: OtpAccount[];
   sort: SortOption;
   customOrderIds: string[];
@@ -152,6 +153,7 @@ function AccountList({
 }
 
 export function HomePage({
+  addAccountButtonRef,
   accounts,
   sort,
   customOrderIds,
@@ -363,6 +365,7 @@ export function HomePage({
                   className="toolbar-icon-button"
                   size="icon"
                   variant="outline"
+                  ref={addAccountButtonRef}
                   aria-label="Add account"
                   onClick={() => onNavigate("add")}
                 >
