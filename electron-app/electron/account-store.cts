@@ -74,7 +74,7 @@ function normalizeAccount(source, fallbackId, options: any = {}) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Account normalization failed.";
     if (message === "Secret is missing or not valid Base32.") {
-      return { ok: false, error: message };
+      return { ok: false, invalidField: "secret", error: message };
     }
     throw error;
   }
@@ -751,7 +751,7 @@ class AccountStore {
     this.ensureOpen();
     const normalized = normalizeAccount(source, source?.id);
     if (!normalized.ok) {
-      return { success: false, message: normalized.error };
+      return { success: false, invalidField: normalized.invalidField, message: normalized.error };
     }
 
     return this.saveNormalizedAccount(normalized.account);

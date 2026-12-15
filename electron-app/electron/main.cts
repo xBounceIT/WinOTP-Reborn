@@ -1403,6 +1403,15 @@ function runCoreFromRenderer(event, operation, input, options: any = {}) {
 }
 
 function registerCoreIpc() {
+  ipcMain.handle("core:is-valid-otp-secret", async (event, secret) => {
+    if (!isRendererUnlocked()) return false;
+    const source = { secret: boundedCoreText(secret, MAX_ACCOUNT_INPUT_BYTES, "The OTP secret") };
+    // Reuse the save-time Rust validator without persisting or returning the account.
+    return runCoreFromRenderer(event, "normalize-account", { source }).then(
+      () => true,
+      () => false,
+    );
+  });
   ipcMain.handle("core:parse-otp-uri", (event, uri) =>
     runCoreFromRenderer(event, "parse-otp-uri", {
       uri: boundedCoreText(uri, 8 * 1024, "The OTP URI"),

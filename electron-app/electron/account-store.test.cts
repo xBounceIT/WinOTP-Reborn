@@ -157,6 +157,23 @@ test("adds the usage timestamp column when opening an older account database", (
   }
 });
 
+test("a rejected manual key identifies the secret field without saving an account", () => {
+  const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-account-store-"));
+  const store = createTestStore(directoryPath, undefined, createTestEncryption(), {
+    platform: "linux",
+  });
+  try {
+    const result = store.saveAccount({ issuer: "Demo", secret: "INVALID-90" });
+    assert.equal(result.success, false);
+    assert.equal(result.invalidField, "secret");
+    assert.match(result.message, /Base32/);
+    assert.deepEqual(store.getPreviewAccounts(), []);
+  } finally {
+    store.close();
+    fs.rmSync(directoryPath, { recursive: true, force: true });
+  }
+});
+
 test("preview accounts reflect saves and deletions", () => {
   const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-account-store-"));
 
