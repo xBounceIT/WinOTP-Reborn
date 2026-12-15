@@ -12,7 +12,7 @@ test("manual edits retain the exact period and show save errors inline", rendere
       account: { issuer: "Example", secret: "JBSWY3DPEHPK3PXP", period: 45 },
       onSave: async (input, onError) => {
         window.submittedPeriod = input.period;
-        onError("Invalid period.");
+        onError("period", "Invalid period.");
       }
     }));
   `,
@@ -30,6 +30,13 @@ test("manual edits retain the exact period and show save errors inline", rendere
         await waitFor(() => !alert(), "Editing did not clear the previous error");
         input.form.requestSubmit();
         await waitFor(() => alert()?.textContent === "Invalid period.", "Missing inline error");
+        if (
+          input.getAttribute("aria-invalid") !== "true" ||
+          input.getAttribute("aria-describedby") !== alert()?.id ||
+          document.querySelectorAll('[aria-invalid="true"]').length !== 1
+        ) {
+          throw new Error("Only the period should be linked to the validation error");
+        }
         if (
           (window as unknown as { submittedPeriod: string }).submittedPeriod !== value ||
           input.value !== value

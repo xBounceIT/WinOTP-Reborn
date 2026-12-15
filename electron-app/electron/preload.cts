@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld("winotp", {
   },
   completeScreenCapture: (result) => ipcRenderer.send("screen-capture-result", result),
   core: {
+    isValidOtpSecret: (secret) => ipcRenderer.invoke("core:is-valid-otp-secret", secret),
     parseOtpUri: (uri) =>
       ipcRenderer.invoke("core:parse-otp-uri", uri).then((result) => result ?? undefined),
     parseLegacyJson: (content) => ipcRenderer.invoke("core:parse-legacy-json", content),

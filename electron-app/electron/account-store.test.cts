@@ -157,6 +157,23 @@ test("adds the usage timestamp column when opening an older account database", (
   }
 });
 
+test("a rejected manual key identifies the secret field without saving an account", () => {
+  const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-account-store-"));
+  const store = createTestStore(directoryPath, undefined, createTestEncryption(), {
+    platform: "linux",
+  });
+  try {
+    const result = store.saveAccount({ issuer: "Demo", secret: "INVALID-90" });
+    assert.equal(result.success, false);
+    assert.equal(result.invalidField, "secret");
+    assert.match(result.message, /Base32/);
+    assert.deepEqual(store.getPreviewAccounts(), []);
+  } finally {
+    store.close();
+    fs.rmSync(directoryPath, { recursive: true, force: true });
+  }
+});
+
 test("rejects a zero period without overwriting the stored account or its preview", () => {
   const directoryPath = fs.mkdtempSync(path.join(os.tmpdir(), "winotp-period-"));
   const store = createTestStore(directoryPath, undefined, createTestEncryption(), {
@@ -173,6 +190,7 @@ test("rejects a zero period without overwriting the stored account or its previe
     const original = store.getPreviewAccounts()[0];
     const rejected = store.saveAccount({ ...original, issuer: "Changed", period: 0 });
     assert.equal(rejected.success, false);
+    assert.equal(rejected.invalidField, "period");
     assert.match(rejected.message, /period/i);
     assert.deepEqual(store.getAccount(original.id), original);
     assert.deepEqual(store.getPreviewAccounts(), [original]);

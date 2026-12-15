@@ -183,7 +183,9 @@ export function ImportPage({ onToast, onImport }: ImportPageProps) {
             type="button"
             variant="outline"
             className="choice-card"
-            disabled={isBusy}
+            autoFocus
+            disabled={busySource === "winauth"}
+            aria-disabled={isBusy}
             onClick={() => legacyInput.current?.click()}
           >
             <span className="choice-card__icon">
@@ -200,7 +202,8 @@ export function ImportPage({ onToast, onImport }: ImportPageProps) {
           </Button>
           <input
             ref={legacyInput}
-            className="sr-only"
+            hidden
+            disabled={isBusy}
             type="file"
             accept=".json,application/json"
             aria-label="Select a legacy WinOTP backup"
@@ -211,7 +214,8 @@ export function ImportPage({ onToast, onImport }: ImportPageProps) {
             type="button"
             variant="outline"
             className="choice-card"
-            disabled={isBusy}
+            disabled={busySource === "legacy"}
+            aria-disabled={isBusy}
             onClick={() => winAuthInput.current?.click()}
           >
             <span className="choice-card__icon">
@@ -228,7 +232,8 @@ export function ImportPage({ onToast, onImport }: ImportPageProps) {
           </Button>
           <input
             ref={winAuthInput}
-            className="sr-only"
+            hidden
+            disabled={isBusy}
             type="file"
             accept=".txt,text/plain"
             aria-label="Select a WinAuth export"

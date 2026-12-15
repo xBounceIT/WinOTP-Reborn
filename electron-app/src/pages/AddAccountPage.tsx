@@ -173,7 +173,9 @@ export function AddAccountPage({ onNavigate, onToast, onAccountDetected }: AddAc
             type="button"
             variant="outline"
             className="choice-card"
-            disabled={isImporting || isCapturing}
+            autoFocus
+            disabled={isCapturing}
+            aria-disabled={isImporting}
             onClick={() => qrInput.current?.click()}
           >
             <span className="choice-card__icon">
@@ -188,7 +190,8 @@ export function AddAccountPage({ onNavigate, onToast, onAccountDetected }: AddAc
           </Button>
           <input
             ref={qrInput}
-            className="sr-only"
+            hidden
+            disabled={isImporting || isCapturing}
             type="file"
             accept="image/*"
             aria-label="Select a QR code image"

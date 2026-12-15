@@ -26,6 +26,7 @@ import {
   pruneCustomOrderIdsWithCore,
   sortAccountsWithCore,
 } from "@/lib/account-order";
+import { getAccountLabel } from "@/lib/account-label";
 import { mergeLastUsedAt, mergeUsageCount } from "@/lib/account-usage";
 import { isTotpPreviewAvailable } from "@/lib/totp-preview";
 import { loadAccountsUntilCurrent, mergePersistedAccounts } from "@/lib/account-state";
@@ -65,6 +66,7 @@ import type {
   AccountImportResult,
   AccountBatchSaveResult,
   AccountSaveInput,
+  AccountValidationHandler,
   BrowserQrState,
   BackupConfigurationResult,
   BackupImportResult,
@@ -110,14 +112,11 @@ function initialUpdateState(settings: AppSettings): UpdateState {
   };
 }
 
-function getTrayAccountLabel(account: OtpAccount) {
-  const issuer = account.issuer.trim();
-  const accountName = account.accountName.trim();
-  if (issuer && accountName) {
-    return `${issuer} (${accountName})`;
+function enableDescriptionScrolling(description: HTMLParagraphElement | null) {
+  // Radix loops focus only through explicit tab stops, including scrollable text.
+  if (description && description.scrollHeight > description.clientHeight) {
+    description.tabIndex = 0;
   }
-
-  return issuer || accountName || "Account";
 }
 
 function sanitizeAccountForRenderer(account: OtpAccount): OtpAccount {
@@ -417,7 +416,9 @@ function useAppView() {
     startupProtectionReady,
   );
   const accountMutationVersion = useRef(0);
-  const accountDeletionTriggerRef = useRef<HTMLElement | null>(null);
+  const accountDeletionFocusRef = useRef<HTMLButtonElement>(null);
+  const addAccountButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterImport = useRef(false);
   const routeRef = useRef(route);
   const settingsRef = useRef(settings);
   const lockedRef = useRef(locked);
@@ -1304,7 +1305,7 @@ function useAppView() {
         settings.showTotpInTray && !locked
           ? orderedAccounts.map((account) => ({
               id: account.id,
-              label: getTrayAccountLabel(account),
+              label: getAccountLabel(account),
               code: codes[account.id]?.code ?? "—".repeat(account.digits),
             }))
           : [],
@@ -1415,11 +1416,16 @@ function useAppView() {
     }
   }
 
-  async function saveAccount(account: AccountSaveInput, onError = showToast) {
+  async function saveAccount(account: AccountSaveInput, onInvalid?: AccountValidationHandler) {
     try {
       const result = await window.winotp?.accounts.save(account);
       if (!result?.success || !result.account) {
-        onError(result?.message ?? "Unable to save the account.");
+        const message = result?.message ?? "Unable to save the account.";
+        if (result?.invalidField && onInvalid) {
+          onInvalid(result.invalidField, message);
+        } else {
+          showToast(message);
+        }
         return;
       }
 
@@ -1428,6 +1434,7 @@ function useAppView() {
       const wasEditing = Boolean(editingAccount);
       setAccounts((current) => mergePersistedAccounts(current, [persistedAccount]));
       if (routeRef.current === "add" || routeRef.current === "manual") {
+        focusAfterImport.current = routeRef.current === "add";
         setEditingAccount(undefined);
         setRoute("home");
       }
@@ -1438,7 +1445,7 @@ function useAppView() {
           : operationLabel,
       );
     } catch {
-      onError("Unable to save the account.");
+      showToast("Unable to save the account.");
     }
   }
 
@@ -1483,6 +1490,7 @@ function useAppView() {
       accountMutationVersion.current += 1;
       setAccounts((current) => mergePersistedAccounts(current, persistedAccounts));
       if (routeRef.current === "import") {
+        focusAfterImport.current = true;
         setEditingAccount(undefined);
         setRoute("home");
       }
@@ -1576,7 +1584,7 @@ function useAppView() {
   }
 
   function requestAccountDeletion(account: OtpAccount, trigger: HTMLButtonElement) {
-    accountDeletionTriggerRef.current = trigger;
+    accountDeletionFocusRef.current = trigger;
     setAccountPendingDeletion(account);
   }
 
@@ -2536,6 +2544,7 @@ function useAppView() {
     if (route === "home") {
       return (
         <HomePage
+          addAccountButtonRef={addAccountButtonRef}
           accounts={accounts}
           sort={settings.accountSortOption}
           customOrderIds={settings.accountCustomOrderIds}
@@ -2617,6 +2626,13 @@ function useAppView() {
     startupProtectionReady &&
     hasConfiguredProtection(settings);
   const homeLoading = route === "home" && (accountsLoading || totpLoading);
+
+  useEffect(() => {
+    if (focusAfterImport.current && !homeLoading) {
+      focusAfterImport.current = false;
+      addAccountButtonRef.current?.focus();
+    }
+  }, [homeLoading, route]);
 
   return (
     <TooltipProvider>
@@ -2819,19 +2835,22 @@ function useAppView() {
           <AlertDialogContent
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              const trigger = accountDeletionTriggerRef.current;
-              accountDeletionTriggerRef.current = null;
-              if (!lockedRef.current && trigger?.isConnected) {
-                trigger.focus();
+              const target = accountDeletionFocusRef.current;
+              accountDeletionFocusRef.current = null;
+              if (!lockedRef.current && target?.isConnected) {
+                target.focus();
               }
             }}
           >
             <AlertDialogHeader>
               <AlertDialogTitle>Delete account?</AlertDialogTitle>
-              <AlertDialogDescription>
+              <AlertDialogDescription
+                ref={enableDescriptionScrolling}
+                className="max-h-[50dvh] overflow-y-auto wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 Are you sure you want to delete “
-                {accountPendingDeletion?.issuer || accountPendingDeletion?.accountName}”? This
-                action cannot be undone.
+                {accountPendingDeletion && getAccountLabel(accountPendingDeletion)}”? This action
+                cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -2840,6 +2859,7 @@ function useAppView() {
                 variant="destructive"
                 onClick={() => {
                   if (accountPendingDeletion) {
+                    accountDeletionFocusRef.current = addAccountButtonRef.current;
                     void deleteAccount(accountPendingDeletion);
                   }
                 }}

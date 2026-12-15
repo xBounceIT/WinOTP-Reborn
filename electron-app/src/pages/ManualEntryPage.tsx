@@ -1,5 +1,5 @@
 import { ArrowLeft, Save } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,13 +11,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { AccountSaveInput, OtpAccount, OtpAlgorithm, Route } from "@/lib/types";
+import type {
+  AccountSaveInput,
+  AccountValidationHandler,
+  OtpAccount,
+  OtpAlgorithm,
+  Route,
+} from "@/lib/types";
 
 interface ManualEntryPageProps {
   account?: OtpAccount;
   onNavigate: (route: Route) => void;
-  onSave: (account: AccountSaveInput, onError: (message: string) => void) => Promise<void>;
+  onSave: (account: AccountSaveInput, onInvalid: AccountValidationHandler) => Promise<void>;
 }
+
+type FormError =
+  | { field: "name" | "period"; message: string }
+  | { field: "secret"; message: string; edited: boolean };
 
 interface FormState {
   issuer: string;
@@ -26,6 +36,10 @@ interface FormState {
   algorithm: OtpAlgorithm;
   digits: "6" | "8";
   period: string;
+}
+
+function secretForSave(value: string) {
+  return value.replace(/\s/g, "").toUpperCase();
 }
 
 function getFormState(account?: OtpAccount): FormState {
@@ -41,13 +55,37 @@ function getFormState(account?: OtpAccount): FormState {
 
 export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPageProps) {
   const [form, setForm] = useState<FormState>(() => getFormState(account));
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FormError>();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
+  useEffect(() => {
+    if (error?.field !== "secret" || !error.edited) return;
+
+    // Only recheck edits to a rejected key. Ignore late replies after another edit or retry.
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const secret = secretForSave(form.secret);
+      const valid = await window.winotp?.core.isValidOtpSecret(secret).catch(() => false);
+      if (!cancelled && valid) setError(undefined);
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [error, form.secret]);
+
   function updateForm<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setError("");
     setForm((current) => ({ ...current, [key]: value }));
+    if (error?.field === "name" && (key === "issuer" || key === "accountName") && value.trim()) {
+      setError(undefined);
+    }
+    if (error?.field === "period" && key === "period") {
+      setError(undefined);
+    }
+    if (error?.field === "secret" && key === "secret" && !error.edited) {
+      setError({ ...error, edited: true });
+    }
   }
 
   async function submitForm(event: React.FormEvent<HTMLFormElement>) {
@@ -56,29 +94,33 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
       return;
     }
 
-    const secret = form.secret.replace(/\s/g, "").toUpperCase();
+    const secret = secretForSave(form.secret);
 
     if (!form.issuer.trim() && !form.accountName.trim()) {
-      setError("Enter an issuer or account name.");
+      setError({ field: "name", message: "Enter an issuer or account name." });
       return;
     }
 
+    setError(undefined);
     savingRef.current = true;
     setSaving(true);
     try {
-      const input: AccountSaveInput = {
-        id: account?.id ?? crypto.randomUUID(),
-        issuer: form.issuer.trim(),
-        accountName: form.accountName.trim(),
-        secret,
-        algorithm: form.algorithm,
-        digits: form.digits === "8" ? 8 : 6,
-        period: form.period,
-        createdAt: account?.createdAt ?? new Date().toISOString(),
-        usageCount: account?.usageCount ?? 0,
-        lastUsedAt: account?.lastUsedAt,
-      };
-      await onSave(input, setError);
+      await onSave(
+        {
+          id: account?.id ?? crypto.randomUUID(),
+          issuer: form.issuer.trim(),
+          accountName: form.accountName.trim(),
+          secret,
+          algorithm: form.algorithm,
+          digits: form.digits === "8" ? 8 : 6,
+          period: form.period,
+          createdAt: account?.createdAt ?? new Date().toISOString(),
+          usageCount: account?.usageCount ?? 0,
+          lastUsedAt: account?.lastUsedAt,
+        },
+        (field, message) =>
+          setError(field === "secret" ? { field, message, edited: false } : { field, message }),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -108,6 +150,8 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             </Label>
             <Input
               id="issuer"
+              aria-invalid={error?.field === "name"}
+              aria-describedby={error?.field === "name" ? "name-error" : undefined}
               placeholder="e.g., Google, GitHub, Microsoft"
               value={form.issuer}
               onChange={(event) => updateForm("issuer", event.target.value)}
@@ -120,10 +164,17 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             </Label>
             <Input
               id="account-name"
+              aria-invalid={error?.field === "name"}
+              aria-describedby={error?.field === "name" ? "name-error" : undefined}
               placeholder="e.g., user@example.com"
               value={form.accountName}
               onChange={(event) => updateForm("accountName", event.target.value)}
             />
+            {error?.field === "name" && (
+              <div id="name-error" className="inline-error" role="alert">
+                {error.message}
+              </div>
+            )}
           </div>
 
           <div className="form-field">
@@ -132,6 +183,9 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             </Label>
             <Input
               id="secret"
+              readOnly={saving}
+              aria-invalid={error?.field === "secret"}
+              aria-describedby={error?.field === "secret" ? "secret-error" : undefined}
               autoCapitalize="characters"
               spellCheck={false}
               placeholder="e.g., JBSWY3DPEHPK3PXP"
@@ -139,6 +193,11 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
               onChange={(event) => updateForm("secret", event.target.value.toUpperCase())}
             />
             <span className="form-field__hint">Spaces are ignored. Keep this key private.</span>
+            {error?.field === "secret" && (
+              <div id="secret-error" className="inline-error" role="alert">
+                {error.message}
+              </div>
+            )}
           </div>
 
           <div className="form-field">
@@ -184,17 +243,18 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             </Label>
             <Input
               id="period"
+              aria-invalid={error?.field === "period"}
+              aria-describedby={error?.field === "period" ? "period-error" : undefined}
               type="number"
               value={form.period}
               onChange={(event) => updateForm("period", event.target.value)}
             />
+            {error?.field === "period" && (
+              <div id="period-error" className="inline-error" role="alert">
+                {error.message}
+              </div>
+            )}
           </div>
-
-          {error && (
-            <div className="inline-error -my-2" role="alert">
-              {error}
-            </div>
-          )}
 
           <div className="form-actions">
             <Button type="submit" disabled={saving}>
