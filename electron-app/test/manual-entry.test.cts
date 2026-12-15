@@ -25,9 +25,13 @@ test(
         list: async () => ({ accounts: [], issues: [], migration: { status: "completed" } }),
         save: async (account) => {
           window.saves++;
-          return account.secret === validKey
-            ? { success: true, account: { ...account, secret: "" } }
-            : { success: false, invalidField: "secret", message: "Invalid Base32 key." };
+          if (account.secret !== validKey) {
+            return { success: false, invalidField: "secret", message: "Invalid Base32 key." };
+          }
+          if (account.period === "0") {
+            return { success: false, invalidField: "period", message: "Invalid period." };
+          }
+          return { success: true, account: { ...account, period: 45, secret: "" } };
         },
       },
       core: {
@@ -101,7 +105,7 @@ test(
         ) {
           throw new Error("Only the key should be marked invalid, without a transient toast");
         }
-        fill("period", "45");
+        fill("period", "0");
         fill("secret", "JBSWY3DPEHPK3PXP");
         await waitFor(() => state.finishCheck, "Edited key was not rechecked");
         fill("secret", "STILL-INVALID");
@@ -115,7 +119,21 @@ test(
         );
         if (state.saves !== 1) throw new Error("Checking the key saved an account");
         submit().click();
-        await waitFor(() => button('[aria-label="Edit Demo"]'), "Corrected entry was not saved");
+        await waitFor(() => error() === "Invalid period.", "Missing inline period error");
+        if (
+          document.querySelector(".toast") ||
+          document.querySelectorAll('[aria-invalid="true"]').length !== 1 ||
+          !document.querySelector('#period[aria-invalid="true"]')
+        ) {
+          throw new Error("Only the period should be marked invalid after correcting the key");
+        }
+        fill("period", "45");
+        await waitFor(() => !error(), "Editing the period left a stale error");
+        submit().click();
+        await waitFor(
+          () => button('[aria-label="Edit Demo (test@example.test)"]'),
+          "Corrected entry was not saved",
+        );
       },
     ),
 );

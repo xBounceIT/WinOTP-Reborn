@@ -11,16 +11,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { OtpAccount, OtpAlgorithm, Route } from "@/lib/types";
+import type {
+  AccountSaveInput,
+  AccountValidationHandler,
+  OtpAccount,
+  OtpAlgorithm,
+  Route,
+} from "@/lib/types";
 
 interface ManualEntryPageProps {
   account?: OtpAccount;
   onNavigate: (route: Route) => void;
-  onSave: (account: OtpAccount, onInvalidSecret: (message: string) => void) => Promise<void>;
+  onSave: (account: AccountSaveInput, onInvalid: AccountValidationHandler) => Promise<void>;
 }
 
 type FormError =
-  | { field: "name"; message: string }
+  | { field: "name" | "period"; message: string }
   | { field: "secret"; message: string; edited: boolean };
 
 interface FormState {
@@ -74,6 +80,9 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
     if (error?.field === "name" && (key === "issuer" || key === "accountName") && value.trim()) {
       setError(undefined);
     }
+    if (error?.field === "period" && key === "period") {
+      setError(undefined);
+    }
     if (error?.field === "secret" && key === "secret" && !error.edited) {
       setError({ ...error, edited: true });
     }
@@ -86,7 +95,6 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
     }
 
     const secret = secretForSave(form.secret);
-    const period = Number(form.period);
 
     if (!form.issuer.trim() && !form.accountName.trim()) {
       setError({ field: "name", message: "Enter an issuer or account name." });
@@ -105,12 +113,13 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
           secret,
           algorithm: form.algorithm,
           digits: form.digits === "8" ? 8 : 6,
-          period,
+          period: form.period,
           createdAt: account?.createdAt ?? new Date().toISOString(),
           usageCount: account?.usageCount ?? 0,
           lastUsedAt: account?.lastUsedAt,
         },
-        (message) => setError({ field: "secret", message, edited: false }),
+        (field, message) =>
+          setError(field === "secret" ? { field, message, edited: false } : { field, message }),
       );
     } finally {
       savingRef.current = false;
@@ -134,7 +143,7 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
         </Button>
         <h1 className="page-title">{account ? "Edit Account" : "Manual Entry"}</h1>
 
-        <form className="form-stack" onSubmit={submitForm}>
+        <form className="form-stack" onSubmit={submitForm} noValidate>
           <div className="form-field">
             <Label className="form-field__label" htmlFor="issuer">
               Issuer
@@ -234,10 +243,17 @@ export function ManualEntryPage({ account, onNavigate, onSave }: ManualEntryPage
             </Label>
             <Input
               id="period"
+              aria-invalid={error?.field === "period"}
+              aria-describedby={error?.field === "period" ? "period-error" : undefined}
               type="number"
               value={form.period}
               onChange={(event) => updateForm("period", event.target.value)}
             />
+            {error?.field === "period" && (
+              <div id="period-error" className="inline-error" role="alert">
+                {error.message}
+              </div>
+            )}
           </div>
 
           <div className="form-actions">

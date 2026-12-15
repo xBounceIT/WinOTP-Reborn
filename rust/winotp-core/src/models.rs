@@ -183,7 +183,7 @@ pub fn normalize_account_for_legacy_migration(
 fn normalize_account_with_options(
     source: &Value,
     fallback_id: Option<&str>,
-    allow_legacy_base32: bool,
+    legacy_migration: bool,
 ) -> Result<OtpAccount, String> {
     let empty_object = Value::Object(Default::default());
     let source = if source.is_object() {
@@ -214,7 +214,7 @@ fn normalize_account_with_options(
 
     let secret = if is_valid_base32(&secret) {
         secret
-    } else if allow_legacy_base32 {
+    } else if legacy_migration {
         canonicalize_legacy_base32(&secret)
             .ok_or_else(|| "Secret is missing or not valid Base32.".to_string())?
     } else {
@@ -226,10 +226,11 @@ fn normalize_account_with_options(
     } else {
         6
     };
-    let period = parse_u64(source, "period")
-        .filter(|value| *value > 0 && *value <= u32::MAX as u64)
-        .map(|value| value as u32)
-        .unwrap_or(30);
+    let period = match parse_u64(source, "period") {
+        Some(value) if value > 0 && value <= u32::MAX as u64 => value as u32,
+        _ if legacy_migration || get_value(source, "period").is_none() => 30,
+        _ => return Err("Period must be a whole number from 1 to 4,294,967,295.".into()),
+    };
     let now = Utc::now();
     let created_at = normalize_timestamp(&get_string(source, "createdAt"), now);
     let last_used_at = {
@@ -368,6 +369,41 @@ mod tests {
         assert_eq!(account.algorithm, OtpAlgorithm::Sha512);
         assert_eq!(account.digits, 8);
         assert_eq!(account.period, 45);
+    }
+
+    #[test]
+    fn defaults_only_an_omitted_period_and_preserves_valid_periods() {
+        let mut source = serde_json::json!({ "secret": "JBSWY3DPEHPK3PXP" });
+        assert_eq!(normalize_account(&source, None).unwrap().period, 30);
+
+        for period in [1, 30, 45, 600, u32::MAX] {
+            source["period"] = period.into();
+            assert_eq!(normalize_account(&source, None).unwrap().period, period);
+        }
+        source["period"] = " 60 ".into();
+        assert_eq!(normalize_account(&source, None).unwrap().period, 60);
+    }
+
+    #[test]
+    fn rejects_explicit_invalid_periods() {
+        let mut source = serde_json::json!({ "secret": "JBSWY3DPEHPK3PXP" });
+        for period in [
+            serde_json::json!(0),
+            "0".into(),
+            (-1).into(),
+            1.5.into(),
+            "60.000000000000001".into(),
+            4_294_967_296_u64.into(),
+            "".into(),
+            "abc".into(),
+            Value::Null,
+            true.into(),
+        ] {
+            source["period"] = period;
+            assert!(normalize_account(&source, None)
+                .unwrap_err()
+                .contains("Period"));
+        }
     }
 
     #[test]

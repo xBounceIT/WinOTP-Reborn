@@ -154,9 +154,14 @@ export interface AccountLoadResult {
   databasePath?: string;
 }
 
+export type AccountSaveInput = Omit<OtpAccount, "period"> & { period: number | string };
+
+export type AccountValidationField = "secret" | "period";
+export type AccountValidationHandler = (field: AccountValidationField, message: string) => void;
+
 export interface AccountSaveResult {
   success: boolean;
-  invalidField?: "secret";
+  invalidField?: AccountValidationField;
   alreadyExists?: boolean;
   account?: OtpAccount;
   message?: string;

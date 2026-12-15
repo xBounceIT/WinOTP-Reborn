@@ -76,6 +76,9 @@ function normalizeAccount(source, fallbackId, options: any = {}) {
     if (message === "Secret is missing or not valid Base32.") {
       return { ok: false, invalidField: "secret", error: message };
     }
+    if (message === "Period must be a whole number from 1 to 4,294,967,295.") {
+      return { ok: false, invalidField: "period", error: message };
+    }
     throw error;
   }
 }

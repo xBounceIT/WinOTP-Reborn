@@ -65,6 +65,8 @@ import type {
   AutoStartResult,
   AccountImportResult,
   AccountBatchSaveResult,
+  AccountSaveInput,
+  AccountValidationHandler,
   BrowserQrState,
   BackupConfigurationResult,
   BackupImportResult,
@@ -1414,12 +1416,16 @@ function useAppView() {
     }
   }
 
-  async function saveAccount(account: OtpAccount, onInvalidSecret = showToast) {
+  async function saveAccount(account: AccountSaveInput, onInvalid?: AccountValidationHandler) {
     try {
       const result = await window.winotp?.accounts.save(account);
       if (!result?.success || !result.account) {
-        const reportError = result?.invalidField === "secret" ? onInvalidSecret : showToast;
-        reportError(result?.message ?? "Unable to save the account.");
+        const message = result?.message ?? "Unable to save the account.";
+        if (result?.invalidField && onInvalid) {
+          onInvalid(result.invalidField, message);
+        } else {
+          showToast(message);
+        }
         return;
       }
 
