@@ -109,7 +109,7 @@ function AccountList({
   onDelete,
 }: AccountListProps) {
   return (
-    <div className="account-list">
+    <div className="account-list" aria-busy={orderProjectionPending}>
       {accounts.map((account, index) => {
         const timing = accountTiming[account.id] ?? {
           remaining: account.period,
@@ -130,9 +130,10 @@ function AccountList({
             progress={timing.progress}
             view={{
               showNextCode,
-              reorderable: canReorder && !orderProjectionPending,
-              canMoveUp: canReorder && !orderProjectionPending && index > 0,
-              canMoveDown: canReorder && !orderProjectionPending && index < accounts.length - 1,
+              reorderable: canReorder,
+              orderProjectionPending,
+              canMoveUp: index > 0,
+              canMoveDown: index < accounts.length - 1,
               isDragging: draggedAccountId === account.id,
               isDropTarget: dropTargetId === account.id,
             }}
