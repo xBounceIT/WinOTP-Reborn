@@ -2658,14 +2658,13 @@ function useAppView() {
             {homeLoading ? (
               <LoadingScreen />
             ) : (
-              <>
-                <NavigationRail
-                  route={route}
-                  isUpdateAvailable={updateState.isUpdateAvailable}
-                  onNavigate={navigate}
-                />
-                <main className="content-frame">{renderPage()}</main>
-              </>
+              <NavigationRail
+                route={route}
+                isUpdateAvailable={updateState.isUpdateAvailable}
+                onNavigate={navigate}
+              >
+                {renderPage()}
+              </NavigationRail>
             )}
           </div>
         )}

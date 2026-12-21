@@ -644,8 +644,13 @@ html:not(.dark) .toolbar-icon-button:hover {
   color: var(--text-subtle);
 }
 
+.account-card__move-button[aria-disabled="true"] {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
 .account-card__drag-handle:hover,
-.account-card__move-button:hover:not(:disabled) {
+.account-card__move-button:hover:not([aria-disabled="true"]) {
   color: var(--foreground);
 }
 

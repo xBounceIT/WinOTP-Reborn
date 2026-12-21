@@ -1,5 +1,5 @@
 import { House, Menu, Settings, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -7,13 +7,25 @@ import type { Route } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface NavigationRailProps {
+  children: ReactNode;
   route: Route;
   isUpdateAvailable: boolean;
   onNavigate: (route: Route) => void;
 }
 
-export function NavigationRail({ route, isUpdateAvailable, onNavigate }: NavigationRailProps) {
+export function NavigationRail({
+  children,
+  route,
+  isUpdateAvailable,
+  onNavigate,
+}: NavigationRailProps) {
   const [expanded, setExpanded] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  function closeSidebar() {
+    setExpanded(false);
+    toggleRef.current?.focus();
+  }
 
   useEffect(() => {
     if (!expanded) {
@@ -22,7 +34,7 @@ export function NavigationRail({ route, isUpdateAvailable, onNavigate }: Navigat
 
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setExpanded(false);
+        closeSidebar();
       }
     }
 
@@ -51,6 +63,7 @@ export function NavigationRail({ route, isUpdateAvailable, onNavigate }: Navigat
                   variant="ghost"
                   size="icon-sm"
                   className="nav-button nav-toggle"
+                  ref={toggleRef}
                   aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
                   aria-controls="primary-navigation"
                   aria-expanded={expanded}
@@ -117,9 +130,12 @@ export function NavigationRail({ route, isUpdateAvailable, onNavigate }: Navigat
         className={cn("nav-scrim", expanded && "nav-scrim--visible")}
         aria-label="Close sidebar"
         aria-hidden={!expanded}
-        tabIndex={expanded ? 0 : -1}
-        onClick={() => setExpanded(false)}
+        tabIndex={-1}
+        onClick={closeSidebar}
       />
+      <main className="content-frame" inert={expanded}>
+        {children}
+      </main>
     </>
   );
 }

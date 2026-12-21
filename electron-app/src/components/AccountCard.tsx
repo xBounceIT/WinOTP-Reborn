@@ -12,6 +12,7 @@ import type { OtpAccount } from "@/lib/types";
 interface AccountCardViewState {
   showNextCode: boolean;
   reorderable: boolean;
+  orderProjectionPending: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
   isDragging: boolean;
@@ -127,6 +128,58 @@ function TickProgress({
   );
 }
 
+interface MoveButtonProps {
+  accountLabel: string;
+  direction: "up" | "down";
+  canMove: boolean;
+  pending: boolean;
+  onMove: () => void;
+}
+
+function MoveButton({ accountLabel, direction, canMove, pending, onMove }: MoveButtonProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const presses = useRef(0);
+  const Icon = direction === "up" ? ChevronUp : ChevronDown;
+
+  // Wait for the new order to render before applying another key press to the same account.
+  useLayoutEffect(() => {
+    if (pending || !presses.current) return;
+    if (button.current !== document.activeElement) {
+      presses.current = 0;
+      return;
+    }
+    button.current?.closest(".account-card")?.scrollIntoView({ block: "nearest" });
+    presses.current = canMove ? presses.current - 1 : 0;
+    if (presses.current) onMove();
+  }, [pending, canMove, onMove]);
+
+  return (
+    <Button
+      ref={button}
+      type="button"
+      className="account-card__move-button"
+      variant="ghost"
+      size="icon-xs"
+      aria-disabled={!canMove}
+      tabIndex={canMove ? 0 : -1}
+      aria-label={`Move ${accountLabel} ${direction}`}
+      title={`Move ${direction}`}
+      onClick={(event) => {
+        if (!canMove) return;
+        if (event.detail === 0 && presses.current) {
+          presses.current += 1;
+          return;
+        }
+        if (pending) return;
+        if (event.detail === 0) presses.current = 1;
+        onMove();
+      }}
+    >
+      <Icon size={13} strokeWidth={1.8} />
+    </Button>
+  );
+}
+
 export function AccountCard({
   account,
   code,
@@ -185,7 +238,7 @@ export function AccountCard({
                 className="account-card__drag-handle"
                 variant="ghost"
                 size="icon-sm"
-                draggable
+                draggable={!view.orderProjectionPending}
                 aria-label={`Drag ${accountLabel} to reorder`}
                 title="Drag to reorder"
                 onDragStart={(event) => {
@@ -198,30 +251,20 @@ export function AccountCard({
                 <GripVertical size={15} strokeWidth={1.8} />
               </Button>
               <div className="account-card__move-actions">
-                <Button
-                  type="button"
-                  className="account-card__move-button"
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={!canMoveUp}
-                  aria-label={`Move ${accountLabel} up`}
-                  title="Move up"
-                  onClick={onMoveUp}
-                >
-                  <ChevronUp size={13} strokeWidth={1.8} />
-                </Button>
-                <Button
-                  type="button"
-                  className="account-card__move-button"
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={!canMoveDown}
-                  aria-label={`Move ${accountLabel} down`}
-                  title="Move down"
-                  onClick={onMoveDown}
-                >
-                  <ChevronDown size={13} strokeWidth={1.8} />
-                </Button>
+                <MoveButton
+                  accountLabel={accountLabel}
+                  direction="up"
+                  canMove={canMoveUp}
+                  pending={view.orderProjectionPending}
+                  onMove={onMoveUp}
+                />
+                <MoveButton
+                  accountLabel={accountLabel}
+                  direction="down"
+                  canMove={canMoveDown}
+                  pending={view.orderProjectionPending}
+                  onMove={onMoveDown}
+                />
               </div>
             </div>
           )}
