@@ -64,7 +64,11 @@ fn parse_query(query: Option<&str>) -> Option<Vec<(String, String)>> {
         .filter(|pair| !pair.is_empty())
     {
         let Some((key, value)) = pair.split_once('=') else {
-            if decode_component(pair).is_some_and(|key| key.eq_ignore_ascii_case("period")) {
+            if decode_component(pair).is_some_and(|key| {
+                ["period", "digits", "algorithm"]
+                    .iter()
+                    .any(|name| key.eq_ignore_ascii_case(name))
+            }) {
                 return None;
             }
             continue;
@@ -80,15 +84,6 @@ fn query_value(query: &[(String, String)], name: &str) -> Option<String> {
         .rev()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.clone())
-}
-
-fn parse_positive_i64(value: Option<String>) -> Option<i64> {
-    let value = value?;
-    let value = value.trim().strip_prefix('+').unwrap_or(value.trim());
-    if value.is_empty() || !value.chars().all(|character| character.is_ascii_digit()) {
-        return None;
-    }
-    value.parse().ok().filter(|value| *value > 0)
 }
 
 pub fn parse_otp_uri(uri: &str) -> Option<OtpAccount> {
@@ -125,23 +120,26 @@ pub fn parse_otp_uri(uri: &str) -> Option<OtpAccount> {
         return None;
     }
 
-    let digits = parse_positive_i64(query_value(&query, "digits"))
-        .filter(|digits| *digits == 8)
-        .map(|_| 8)
-        .unwrap_or(6);
+    let digits = match query_value(&query, "digits") {
+        Some(value) => value
+            .trim()
+            .parse::<u8>()
+            .ok()
+            .filter(|d| matches!(d, 6 | 8))?,
+        None => 6,
+    };
     let period = match query_value(&query, "period") {
         Some(value) => value.trim().parse::<NonZeroU32>().ok()?.get(),
         None => 30,
     };
-    let algorithm = match query_value(&query, "algorithm")
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_uppercase()
-        .as_str()
-    {
-        "SHA256" => OtpAlgorithm::Sha256,
-        "SHA512" => OtpAlgorithm::Sha512,
-        _ => OtpAlgorithm::Sha1,
+    let algorithm = match query_value(&query, "algorithm") {
+        Some(value) => match value.trim().to_ascii_uppercase().as_str() {
+            "0" | "SHA1" | "SHA-1" => OtpAlgorithm::Sha1,
+            "1" | "SHA256" | "SHA-256" => OtpAlgorithm::Sha256,
+            "2" | "SHA512" | "SHA-512" => OtpAlgorithm::Sha512,
+            _ => return None,
+        },
+        None => OtpAlgorithm::Sha1,
     };
 
     Some(OtpAccount {
@@ -374,6 +372,70 @@ mod tests {
     fn parses_otp_uri_without_treating_plus_as_space() {
         let account = parse_otp_uri("otpauth://totp/My+Service?secret=JBSWY3DPEHPK3PXP").unwrap();
         assert_eq!(account.account_name, "My+Service");
+    }
+
+    #[test]
+    fn winauth_preserves_supported_algorithms_and_skips_unsupported_parameters() {
+        let uri = "otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP";
+        let text = format!(
+            "{uri}&algorithm=SHA-256&digits=8\n\
+             {uri}&algorithm=SHA1&digits=7\n\
+             {uri}&algorithm=sha-512&digits=8\n\
+             {uri}&algorithm=unknown\n\
+             {uri}"
+        );
+        let result = parse_winauth_text(Some(&text)).unwrap();
+        assert_eq!(result.skipped_count, 2);
+        assert_eq!(
+            result
+                .accounts
+                .iter()
+                .map(|account| (account.algorithm, account.digits))
+                .collect::<Vec<_>>(),
+            [
+                (OtpAlgorithm::Sha256, 8),
+                (OtpAlgorithm::Sha512, 8),
+                (OtpAlgorithm::Sha1, 6),
+            ]
+        );
+    }
+
+    #[test]
+    fn otp_uri_recognizes_supported_algorithm_spellings() {
+        let uri = "otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP";
+        for (names, expected) in [
+            (["SHA1", "SHA-1", "0"], OtpAlgorithm::Sha1),
+            (["SHA256", "sha%2D256", "1"], OtpAlgorithm::Sha256),
+            (["SHA512", "SHA-512", "2"], OtpAlgorithm::Sha512),
+        ] {
+            for name in names {
+                let account = parse_otp_uri(&format!("{uri}&Algorithm={name}&digits=6")).unwrap();
+                assert_eq!(account.algorithm, expected, "{name}");
+                assert_eq!(account.digits, 6);
+            }
+        }
+    }
+
+    #[test]
+    fn otp_uri_rejects_explicit_unsupported_algorithm_or_digits() {
+        let uri = "otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP";
+        for parameter in [
+            "digits=7",
+            "digits=0",
+            "digits=abc",
+            "digits=256",
+            "digits=",
+            "DIGITS",
+            "algorithm=MD5",
+            "algorithm=3",
+            "algorithm=",
+            "algor%69thm",
+        ] {
+            assert!(
+                parse_otp_uri(&format!("{uri}&{parameter}")).is_none(),
+                "{parameter}"
+            );
+        }
     }
 
     #[test]
